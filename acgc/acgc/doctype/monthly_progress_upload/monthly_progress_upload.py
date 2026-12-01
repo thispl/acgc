@@ -10,7 +10,7 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import getdate
 
-from acgc.utils.org_chart_generator import extract_reporting_period, normalize_site
+from acgc.utils.org_chart_generator import extract_reporting_period
 
 
 # Months already covered by the dashboard's static JS data files. Uploads in
@@ -185,34 +185,6 @@ def validate_excel_site_id(file_name, site, file_path=None):
     return file_site_id
 
 
-def extract_org_chart_site_token(file_path):
-    import openpyxl
-
-    token = None
-    try:
-        wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
-        for name in wb.sheetnames[:3]:
-            found = False
-            ws = wb[name]
-            for row in ws.iter_rows(min_row=1, max_row=15, values_only=True):
-                for cell in row:
-                    if cell is None:
-                        continue
-                    match = re.search(r"(?i)\b(prs|ps)\s*[_\-]?\s*(\d+)\b", str(cell))
-                    if match:
-                        token = match.group(1).upper() + match.group(2)
-                        found = True
-                        break
-                if found:
-                    break
-            if found:
-                break
-        wb.close()
-    except Exception:
-        frappe.log_error(frappe.get_traceback(), "Org Chart site token extraction failed")
-    return token
-
-
 def workbook_has_image(file_path):
     try:
         with zipfile.ZipFile(file_path) as zf:
@@ -232,18 +204,10 @@ def validate_org_chart_file(file_path, site, file_name=None):
             "Please set the Site ID on the Site record before uploading."
         )
 
-    site_ok = False
-    token = extract_org_chart_site_token(file_path)
-    if token:
-        file_site_norm = normalize_site(token)
-        for s in frappe.get_all("Site", fields=["name", "site_id"]):
-            if normalize_site(s.name) == file_site_norm:
-                site_ok = str(s.site_id or "").strip() == str(selected_site_id).strip()
-                break
-    elif file_name:
-        file_site_id = extract_site_id_from_filename(file_name)
-        if file_site_id:
-            site_ok = str(file_site_id).strip() == str(selected_site_id).strip()
+    file_site_id = extract_site_id_from_filename(file_name)
+    site_ok = bool(
+        file_site_id and str(file_site_id).strip() == str(selected_site_id).strip()
+    )
 
     image_ok = workbook_has_image(file_path)
 
