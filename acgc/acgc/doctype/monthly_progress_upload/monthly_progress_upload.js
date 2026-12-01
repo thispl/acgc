@@ -1,6 +1,28 @@
 // Copyright (c) 2026, divya.p@groupteampro.com and contributors
 // For license information, please see license.txt
 
+var STATIC_DATA_WINDOW_START = "2025-11-01";
+var STATIC_DATA_WINDOW_END = "2026-10-31";
+var STATIC_DATA_WINDOW_MESSAGE =
+    "Uploads for November 2025 to October 2026 are not allowed. This period is already published on the dashboard. Please use a Posting Date after October 2026.";
+
+function is_blocked_period(posting_date) {
+    return (
+        posting_date &&
+        posting_date >= STATIC_DATA_WINDOW_START &&
+        posting_date <= STATIC_DATA_WINDOW_END
+    );
+}
+
+function show_static_window_error() {
+    frappe.msgprint({
+        title: __("Upload Not Allowed"),
+        message: __(STATIC_DATA_WINDOW_MESSAGE),
+        indicator: "red",
+        clear: true
+    });
+}
+
 function show_site_id_error(frm, message, fieldname) {
     frappe.msgprint({
         title: __("File Validation Failed"),
@@ -42,6 +64,11 @@ function validate_attached_file(frm, fieldname) {
     fieldname = fieldname || "upload";
     const file_url = frm.doc[fieldname];
     if (!file_url) {
+        return;
+    }
+    if (is_blocked_period(frm.doc.posting_date)) {
+        frm.set_value(fieldname, "");
+        show_static_window_error();
         return;
     }
     const check_key = (frm.doc.select_site || "") + "|" + file_url;
@@ -241,6 +268,12 @@ frappe.ui.form.on("Monthly Progress Upload", {
 
     organization_chart_upload(frm) {
         validate_attached_file(frm, "organization_chart_upload");
+    },
+
+    posting_date(frm) {
+        if (is_blocked_period(frm.doc.posting_date)) {
+            show_static_window_error();
+        }
     },
 
     select_site(frm) {

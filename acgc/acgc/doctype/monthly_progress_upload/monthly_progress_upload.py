@@ -13,8 +13,51 @@ from frappe.utils import getdate
 from acgc.utils.org_chart_generator import extract_reporting_period, normalize_site
 
 
+# Months already covered by the dashboard's static JS data files. Uploads in
+# this window are blocked so they cannot silently override that history.
+STATIC_DATA_WINDOW_START = getdate("2025-11-01")
+STATIC_DATA_WINDOW_END = getdate("2026-10-31")
+
+
+def validate_posting_date_outside_static_window(posting_date):
+    posting_date = getdate(posting_date)
+    if STATIC_DATA_WINDOW_START <= posting_date <= STATIC_DATA_WINDOW_END:
+        frappe.throw(
+            "Uploads for November 2025 to October 2026 are not allowed. "
+            "This period is already published on the dashboard. "
+            "Please use a Posting Date after October 2026."
+        )
+
+
 class MonthlyProgressUpload(Document):
     def validate(self):
+        posting_date = getdate(self.posting_date)
+        validate_posting_date_outside_static_window(posting_date)
+        existing = frappe.db.sql(
+            """
+            SELECT name
+            FROM `tabMonthly Progress Upload`
+            WHERE select_site = %s
+            AND MONTH(posting_date) = %s
+            AND YEAR(posting_date) = %s
+            AND name != %s
+            LIMIT 1
+            """,
+            (self.select_site, posting_date.month, posting_date.year, self.name or ""),
+            as_dict=True,
+        )
+        if existing:
+            doc_link = '<a href="/desk/monthly-progress-upload/{0}">{0}</a>'.format(
+                existing[0].name
+            )
+            frappe.throw(
+                "A Monthly Progress Upload ({0}) already exists for {1} - {2}. "
+                "Please update that document instead.".format(
+                    doc_link,
+                    self.select_site,
+                    posting_date.strftime("%B %Y"),
+                )
+            )
         for fieldname in ("upload", "organization_chart_upload"):
             file_url = self.get(fieldname)
             if not file_url:
@@ -290,6 +333,7 @@ def import_monthly_progress(upload_doc):
         frappe.throw("Please upload an Excel file for Monthly Data or Organization Chart.")
     site = upload_doc.select_site
     posting_date = getdate(upload_doc.posting_date)
+    validate_posting_date_outside_static_window(posting_date)
     month = posting_date.month
     year = posting_date.year
 
